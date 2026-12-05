@@ -70,6 +70,11 @@ export interface DemotaleConfig {
   captions?: Partial<CaptionsConfig>;
   theme?: ThemeInput;
   stills?: Partial<StillsConfig>;
+  /**
+   * Opening slate, so the video does not start on the application loading.
+   * `false` opens on the application. A `card()` the scenario calls still shows.
+   */
+  intro?: boolean;
 }
 
 /** A config with every gap filled in. This is what the fixture and the renderer actually read. */
@@ -88,6 +93,7 @@ export interface ResolvedConfig {
   captions: CaptionsConfig;
   theme: Theme;
   stills: StillsConfig;
+  intro: boolean;
 }
 
 export class DemotaleConfigError extends Error {
@@ -125,6 +131,7 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'captions',
   'theme',
   'stills',
+  'intro',
 ]);
 
 const VIDEO_FORMATS: ReadonlySet<string> = new Set<VideoFormat>(['mp4', 'gif']);
@@ -256,6 +263,10 @@ export function defineConfig(config: DemotaleConfig = {}): DemotaleConfig {
     }
   }
 
+  if (config.intro !== undefined && typeof config.intro !== 'boolean') {
+    fail(`"intro" must be true or false, got ${show(config.intro)}.`);
+  }
+
   return config;
 }
 
@@ -278,6 +289,7 @@ export function resolveConfig(config: DemotaleConfig = {}): ResolvedConfig {
     captions: { ...DEFAULT_CAPTIONS, ...config.captions },
     theme: resolveTheme(config.theme),
     stills: { ...DEFAULT_STILLS, ...config.stills },
+    intro: config.intro ?? true,
   };
 }
 

@@ -73,6 +73,15 @@ describe('resolveConfig', () => {
     expect(config.redact).toEqual([]);
     expect(config.theme.captionPosition).toBe('top');
     expect(config.stills).toEqual({ dir: './demo/stills', number: true });
+    expect(config.intro).toBe(true);
+  });
+
+  it('lets a recording open on the application', () => {
+    expect(resolveConfig({ intro: false }).intro).toBe(false);
+  });
+
+  it('rejects an intro that is not true or false', () => {
+    expect(messageOf(() => defineConfig({ intro: 'no' as never }))).toContain('"intro"');
   });
 
   it('merges partial objects instead of replacing them', () => {
@@ -89,6 +98,30 @@ describe('resolveConfig', () => {
     const { theme } = resolveConfig({ theme: { base: 'light', accent: '#ff0000' } });
     expect(theme.accent).toBe('#ff0000');
     expect(theme.cardSurface).toBe('#ffffff');
+    expect(theme.cardAccent).toBe('#ff0000');
+  });
+
+  it('keeps the title card colours when they are set apart from the rest of the theme', () => {
+    const { theme } = resolveConfig({
+      theme: {
+        cardSurface: '#111827',
+        cardText: '#f9fafb',
+        cardMuted: '#9ca3af',
+        cardAccent: '#f59e0b',
+      },
+    });
+    expect(theme.cardSurface).toBe('#111827');
+    expect(theme.cardText).toBe('#f9fafb');
+    expect(theme.cardMuted).toBe('#9ca3af');
+    expect(theme.cardAccent).toBe('#f59e0b');
+    expect(theme.accent).toBe('#38bdf8');
+    expect(theme.text).toBe('#f8fafc');
+  });
+
+  it('recolors the title with the theme text when the card has no colour of its own', () => {
+    const { theme } = resolveConfig({ theme: { base: 'light', text: '#112233' } });
+    expect(theme.cardText).toBe('#112233');
+    expect(theme.text).toBe('#112233');
   });
 
   it('validates before it resolves', () => {

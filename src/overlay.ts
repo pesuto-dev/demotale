@@ -159,15 +159,29 @@ function css(theme: Theme): string {
       opacity: 0 !important; visibility: hidden !important;
     }
     #${ID} .demo-note.visible { opacity: 1; }
+    /* A centred line on an empty field reads as a default slide. The title sits large and left,
+       with a short accent rule, so the card has a shape before anyone reads the words. */
     #${ID} .demo-card {
       position: absolute; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 14px; text-align: center;
-      background: ${theme.cardSurface}; color: ${theme.text};
-      opacity: 1; transition: opacity 400ms ease;
+      align-items: flex-start; justify-content: center; text-align: left;
+      padding: 0 clamp(48px, 7vw, 96px);
+      background: ${theme.cardSurface}; color: ${theme.cardText};
+      opacity: 1;
     }
     #${ID} .demo-card.hidden { opacity: 0; }
-    #${ID} .demo-card h1 { font-size: 46px; margin: 0; font-weight: 700; letter-spacing: -0.5px; }
-    #${ID} .demo-card p { font-size: 22px; margin: 0; color: ${theme.muted}; }
+    #${ID} .demo-card::before {
+      content: ""; width: 64px; height: 6px; border-radius: 3px; flex: none;
+      background: ${theme.cardAccent}; margin: 0 0 28px;
+    }
+    #${ID} .demo-card h1 {
+      font-size: clamp(48px, 6.4vw, 92px); margin: 0 0 16px; font-weight: 700;
+      letter-spacing: -0.035em; line-height: 0.98; max-width: 12em;
+    }
+    #${ID} .demo-card p {
+      font-size: clamp(18px, 1.7vw, 26px); margin: 0; max-width: 32em; line-height: 1.35;
+      color: ${theme.cardMuted};
+    }
+    #${ID} .demo-card p:empty { display: none; }
     @keyframes demo-pulse {
       from { transform: scale(0.4); opacity: 0.75; }
       to { transform: scale(2.4); opacity: 0; }
@@ -185,7 +199,7 @@ function css(theme: Theme): string {
  * The styling is baked in here as a JSON string rather than interpolated inside the injected source,
  * so a colour containing a quote or a backtick can never break the script it lands in.
  */
-export function overlayScript(theme: Theme, redact: readonly string[] = []): string {
+export function overlayScript(theme: Theme, redact: readonly string[] = [], intro = true): string {
   return `(() => {
   if (window.__demo) return;
 
@@ -196,6 +210,7 @@ export function overlayScript(theme: Theme, redact: readonly string[] = []): str
   const PREFERRED = ${JSON.stringify(theme.captionPosition)};
   const RING_GAP = ${CAPTION_RING_GAP};
   const OFFSET = ${theme.captionOffset};
+  const INTRO = ${intro ? 'true' : 'false'};
   const COVER_KEY = '__demotale_cover';
   const COVER_STYLE_ID = '__demo-cover-style';
   const state = {};
@@ -221,23 +236,31 @@ export function overlayScript(theme: Theme, redact: readonly string[] = []): str
     state.note.classList.toggle('note-top', edge === 'bottom');
   }
 
-  function dismissed() {
-    try { return sessionStorage.getItem(COVER_KEY) === 'off'; } catch { return false; }
+  // Absent storage follows the intro flag. "on" is a card the scenario asked for, and stays up
+  // across a same-origin navigation. "off" is hideCard(), and stays off.
+  function coverOn() {
+    let stored = null;
+    try { stored = sessionStorage.getItem(COVER_KEY); } catch { stored = null; }
+    if (stored === 'on') return true;
+    if (stored === 'off') return false;
+    return INTRO;
   }
 
   function paintHtmlCover() {
-    if (dismissed()) {
-      document.documentElement.classList.remove('demotale-cover');
+    const html = document.documentElement;
+    if (!coverOn()) {
+      if (html) html.classList.remove('demotale-cover');
       return;
     }
+    if (!html) return;
     if (!document.getElementById(COVER_STYLE_ID)) {
       const style = document.createElement('style');
       style.id = COVER_STYLE_ID;
       style.textContent = 'html.demotale-cover::before{content:"";position:fixed;inset:0;background:'
         + CARD_SURFACE + ';z-index:2147483647;pointer-events:none;}';
-      (document.head || document.documentElement).appendChild(style);
+      (document.head || html).appendChild(style);
     }
-    document.documentElement.classList.add('demotale-cover');
+    html.classList.add('demotale-cover');
   }
 
   function clearHtmlCover() {
@@ -278,8 +301,8 @@ export function overlayScript(theme: Theme, redact: readonly string[] = []): str
     note.className = 'demo-note ' + (PREFERRED === 'top' ? 'note-bottom' : 'note-top');
 
     const card = document.createElement('div');
-    card.className = dismissed() ? 'demo-card hidden' : 'demo-card';
-    if (dismissed()) card.style.transition = 'none';
+    card.className = coverOn() ? 'demo-card' : 'demo-card hidden';
+    if (!coverOn()) card.style.transition = 'none';
     const title = document.createElement('h1');
     const subtitle = document.createElement('p');
     card.append(title, subtitle);
@@ -288,7 +311,7 @@ export function overlayScript(theme: Theme, redact: readonly string[] = []): str
     document.body.appendChild(root);
 
     Object.assign(state, { root, cursor, ring, caption, badge, text, note, card, title, subtitle });
-    if (!dismissed()) clearHtmlCover();
+    if (coverOn()) clearHtmlCover();
     return root;
   }
 
@@ -334,7 +357,7 @@ export function overlayScript(theme: Theme, redact: readonly string[] = []): str
     },
     hide() { if (state.caption) state.caption.classList.remove('visible'); },
     card(title, subtitle) {
-      try { sessionStorage.removeItem(COVER_KEY); } catch {}
+      try { sessionStorage.setItem(COVER_KEY, 'on'); } catch {}
       if (!raise()) return;
       clearHtmlCover();
       state.title.textContent = title;

@@ -16,9 +16,15 @@ export interface Theme {
   surface: string;
   /** Background of the title card. Opaque, because the card covers the application. */
   cardSurface: string;
-  /** Subtitle and title-card text. */
+  /** Title on the card. Follows `text` unless set on its own. */
+  cardText: string;
+  /** The card's second line. Follows `muted` unless set on its own. */
+  cardMuted: string;
+  /** The mark above the title. Follows `accent` unless set on its own. */
+  cardAccent: string;
+  /** Subtitle and title-card text. Title-card text follows this unless `cardText` is set. */
   text: string;
-  /** The quieter line: the card's subtitle. */
+  /** The quieter line. The card's second line follows this unless `cardMuted` is set. */
   muted: string;
   /** What covers the page outside a spotlight. */
   dim: string;
@@ -45,6 +51,9 @@ export const defaultTheme: Theme = {
   onAccent: '#0f172a',
   surface: 'rgba(15, 23, 42, 0.94)',
   cardSurface: '#0f172a',
+  cardText: '#f8fafc',
+  cardMuted: '#94a3b8',
+  cardAccent: '#38bdf8',
   text: '#f8fafc',
   muted: '#94a3b8',
   dim: 'rgba(15, 23, 42, 0.28)',
@@ -66,6 +75,9 @@ export const lightTheme: Theme = {
   onAccent: '#ffffff',
   surface: 'rgba(255, 255, 255, 0.96)',
   cardSurface: '#ffffff',
+  cardText: '#0f172a',
+  cardMuted: '#64748b',
+  cardAccent: '#2563eb',
   text: '#0f172a',
   muted: '#64748b',
   dim: 'rgba(15, 23, 42, 0.18)',
@@ -78,9 +90,20 @@ export type ThemeName = keyof typeof themes;
 /** A theme by name, or overrides on top of one, or both. */
 export type ThemeInput = ThemeName | (Partial<Theme> & { base?: ThemeName });
 
+function withCardColours(merged: Theme, specified: Partial<Theme>): Theme {
+  // A card colour that was not set follows the piece it belongs with, so changing `text`
+  // recolors the title unless `cardText` says otherwise. Same for the second line and the mark.
+  return {
+    ...merged,
+    cardText: specified.cardText ?? merged.text,
+    cardMuted: specified.cardMuted ?? merged.muted,
+    cardAccent: specified.cardAccent ?? merged.accent,
+  };
+}
+
 export function resolveTheme(theme?: ThemeInput): Theme {
-  if (theme === undefined) return { ...defaultTheme };
-  if (typeof theme === 'string') return { ...themes[theme] };
+  if (theme === undefined) return withCardColours({ ...defaultTheme }, {});
+  if (typeof theme === 'string') return withCardColours({ ...themes[theme] }, {});
   const { base, ...overrides } = theme;
-  return { ...themes[base ?? 'dark'], ...overrides };
+  return withCardColours({ ...themes[base ?? 'dark'], ...overrides }, overrides);
 }

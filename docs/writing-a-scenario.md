@@ -49,6 +49,12 @@ await demo.say('Only for a moment.', { hold: 1200 });          // override the r
 await demo.hide();
 ```
 
+`intro: false` in the config opens on the application instead of the slate. Leave the opening
+`card()` out as well. A `card()` later in the scenario still shows, so an ending title can stay.
+
+The card has its own colours: `cardSurface`, `cardText`, `cardMuted` and `cardAccent` on `theme`.
+Leave one out and it follows the theme. Setting `cardAccent` does not recolor the cursor.
+
 Reading time is calculated from the length of the line: about fifteen characters a second, never
 under 1.9 seconds and never over 9. That has held up for Dutch and English subtitles alike.
 

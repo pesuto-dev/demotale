@@ -22,7 +22,8 @@ when the page is created, and `goto` paints the app before `card()` runs. A card
 opacity 0 is a recording of that load.
 
 → The overlay covers the page from the first paint, in the card colour. `card()` writes the title
-onto that cover. `hideCard()` is what reveals the application.
+onto that cover. `hideCard()` is what reveals the application. `intro: false` turns the cover off,
+and the first frame is the application. Leave the opening `card()` out as well.
 
 **The overlay has to be re-injectable.** An SPA navigation or a full reload throws it away.
 `addInitScript` covers new pages but not the one already open, so a direct `evaluate` is needed too,

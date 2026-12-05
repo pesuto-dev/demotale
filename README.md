@@ -15,8 +15,8 @@ Product demos that don't go stale.
 Write the walkthrough once. Ship a video for the pitch, a gif for the README, or pictures for the
 docs. When someone moves a button, CI films the same path again. On your machine. No account.
 
-<!-- Made by demotale from examples/basic, which CI records on every push. -->
-![A walkthrough recorded by demotale](https://cdn.jsdelivr.net/gh/pesuto-dev/demotale@v0.1.1/docs/media/example.gif)
+<!-- Made by demotale from examples/basic. The file in this repository is the picture, so it stays with the commit. -->
+![A walkthrough recorded by demotale](docs/media/example.gif)
 
 Not a screen grab. A walkthrough CI can run again. That gif is
 `examples/basic/demo/parcel-desk.demo.ts`, recorded by this package, the same path CI runs on every
@@ -144,10 +144,23 @@ export default defineConfig({
   speed: 1,
   redact: ['[aria-label="Account"]', '.org-switcher'],
   video: { formats: ['mp4', 'gif'] },
-  theme: { base: 'dark', accent: '#38bdf8' },
+  theme: {
+    base: 'dark',
+    accent: '#38bdf8',
+    cardSurface: '#0f172a',
+    cardText: '#f8fafc',
+    cardMuted: '#94a3b8',
+    cardAccent: '#38bdf8',
+  },
   stills: { dir: './demo/stills', number: true },
+  intro: true,
 });
 ```
+
+`intro: false` opens the video on the application. The default is a slate, so a recording does not
+begin on a half-loaded page. `card()` still puts a title up when the scenario asks for one, which
+is how an ending title stays available after the intro is off. Leave the opening `card()` out of
+the scenario as well, or that title is what the video starts on.
 
 Every key has a working default, so `defineConfig({})` is a valid config. A wrong one is a sentence
 naming the key, not a stack trace, and an unknown key is an error rather than something silently

@@ -33,10 +33,20 @@ export default defineConfig({
   video: { fps: 30, crf: 23, formats: ['mp4'] },
   captions: { vtt: true, transcript: true },
 
+  // Opening slate, so the video does not start on the application loading.
+  // false opens on the app. A card() in the scenario still shows when you ask for one.
+  intro: true,
+
   // Overlay colours. `base` is "dark" or "light"; `accent` is the badge, cursor and spotlight.
+  // The title card follows those unless you set its own colours:
+  // cardSurface, cardText, cardMuted, cardAccent.
   theme: {
     base: 'dark',
     accent: '#38bdf8',
+    cardSurface: '#0f172a',
+    cardText: '#f8fafc',
+    cardMuted: '#94a3b8',
+    cardAccent: '#38bdf8',
   },
 
   // Docs pictures from `demotale images N`. Numbered files (01-name.png); this folder belongs in git.
