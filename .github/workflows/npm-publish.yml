@@ -1,0 +1,40 @@
+name: Publish to npm
+
+# Publishes @pesuto/demotale to the npm registry with Trusted Publishing. GitHub's OIDC token is
+# the credential. There is no NPM_TOKEN and no NODE_AUTH_TOKEN. npm 11.5 or later is what exchanges
+# that token; the runner's npm is older, so this job installs the current one first.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Install npm 11.5 or later
+        run: |
+          npm i -g npm@latest
+          npm -v
+
+      - run: npm ci
+
+      # overlay-init.test.ts opens Chromium. postinstall downloads the browser; --with-deps
+      # is the OS libraries GitHub-hosted Ubuntu does not ship.
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - run: npm run build
+      - run: npm test
+      - run: npm publish --access public
