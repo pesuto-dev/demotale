@@ -10,6 +10,8 @@
 
 # demotale
 
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 Product demos that don't go stale.
 
 Write the walkthrough once. Ship a video for the pitch, a gif for the README, or pictures for the
@@ -53,6 +55,10 @@ You can also add a bundled binary with `npm i -D ffmpeg-static`. Without any ffm
 still happens and you keep the webm; you just do not get an mp4.
 
 If `npm i` ran with `--ignore-scripts`, or doctor reports a missing browser: `npx demotale setup`.
+
+npm 11 does not run the postinstall that downloads Chromium unless the package is allowed to
+(`npm install-scripts approve @pesuto/demotale`, or an `allowScripts` entry). If that warning
+scrolled past, Chromium was never downloaded. `npx demotale setup` fetches it.
 
 Not sure whether the machine is ready? `npx demotale doctor` checks everything that can be missing,
 in ten seconds, and says what to do about each thing. It installs nothing itself.
@@ -143,10 +149,11 @@ export default defineConfig({
   webServer: { command: 'npm start', url: 'http://localhost:3000', reuseExistingServer: false },
   speed: 1,
   redact: ['[aria-label="Account"]', '.org-switcher'],
-  video: { formats: ['mp4', 'gif'] },
+  video: { formats: ['mp4', 'gif'], gifWidth: 960, gifFps: 15 },
   theme: {
     base: 'dark',
     accent: '#38bdf8',
+    captionPosition: 'top',
     cardSurface: '#0f172a',
     cardText: '#f8fafc',
     cardMuted: '#94a3b8',
@@ -165,6 +172,17 @@ the scenario as well, or that title is what the video starts on.
 Every key has a working default, so `defineConfig({})` is a valid config. A wrong one is a sentence
 naming the key, not a stack trace, and an unknown key is an error rather than something silently
 ignored.
+
+`theme.captionPosition` is `'top'` or `'bottom'` (default `top`). `captionOffset` is the distance
+from that edge. A spotlight that would sit under the bar flips the caption to the other edge until
+the ring clears.
+
+`video.gifWidth` and `video.gifFps` default to 960 and 15. A long recording at those defaults is a
+large gif; `gifWidth: 800` and `gifFps: 8` roughly halves it. A gif of 8 MB or more says so when it
+is written.
+
+`webServer: false` means the scenario starts and stops the application itself. Doctor then warns if
+the address is down, and a recording will not start a server for you.
 
 ## Apps behind a login
 
@@ -219,7 +237,7 @@ no upload. Everything happens on your machine.
 
 ## License
 
-Apache-2.0 © Ben van den Berge. See [NOTICE](NOTICE) for third-party notices. A bundled FFmpeg
+[Apache-2.0](LICENSE) © Ben van den Berge. See [NOTICE](NOTICE) for third-party notices. A bundled FFmpeg
 binary from `ffmpeg-static` (if you install that yourself) is GPL.
 
 The Pesuto name and logo are not covered by the license.

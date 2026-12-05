@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { overlayScript, pickCaptionEdge, boxesOverlap } from '../src/overlay.js';
+import {
+  overlayScript,
+  pickCaptionEdge,
+  pickNoteCorner,
+  preferredNoteCorner,
+  boxesOverlap,
+  type NoteCorner,
+  type OverlayBox,
+} from '../src/overlay.js';
 import { defaultTheme, lightTheme } from '../src/theme.js';
 
 /**
@@ -26,6 +34,11 @@ describe('overlayScript', () => {
   it('draws its own cursor, because Playwright does not record the real one', () => {
     expect(script).toContain("addEventListener('mousemove'");
     expect(script).toContain('demo-cursor');
+  });
+
+  it('can park the standing note on either side', () => {
+    expect(script).toContain('note-left');
+    expect(script).toContain('note-right');
   });
 
   it('puts the subtitle at the top by default, away from where new rows appear', () => {
@@ -76,6 +89,11 @@ describe('overlayScript', () => {
     expect(script).toContain('html.demotale-cover::before');
     expect(script).toContain("stored === 'off'");
     expect(script).toContain('const INTRO = true');
+    // addInitScript can run before <html> exists. Returning then would skip the cover until
+    // DOMContentLoaded; a MutationObserver paints as soon as the element appears, before first paint.
+    expect(script).toContain('new MutationObserver');
+    expect(script).toContain('coverWaiter.observe(document, { childList: true })');
+    expect(script).not.toContain('if (!document.documentElement) return;');
   });
 
   it('starts on the application when intro is off, and still shows a card the scenario asks for', () => {
@@ -101,6 +119,112 @@ describe('overlayScript', () => {
     expect(script).toContain('captionBox');
     expect(script).not.toContain('getBoundingClientRect');
   });
+
+  it('installs the API when <html> is still missing, and paints the cover as soon as it appears', () => {
+    const tokens = new Set<string>();
+    const html = {
+      classList: {
+        add: (name: string) => {
+          tokens.add(name);
+        },
+        remove: (name: string) => {
+          tokens.delete(name);
+        },
+      },
+      appendChild: (node: unknown) => node,
+    };
+    const created: Array<{ id: string }> = [];
+    let observerCb: (() => void) | undefined;
+    const document = {
+      documentElement: null as typeof html | null,
+      head: null,
+      body: null,
+      getElementById: () => null,
+      createElement: () => {
+        const el = { id: '', textContent: '' };
+        created.push(el);
+        return el;
+      },
+      addEventListener: () => {},
+    };
+    let observed: { target: unknown; options: unknown } | undefined;
+    class FakeObserver {
+      constructor(cb: () => void) {
+        observerCb = cb;
+      }
+      observe(target: unknown, options: unknown) {
+        observed = { target, options };
+      }
+      disconnect() {}
+    }
+    const window: { __demo?: unknown } = {};
+    const sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+
+    expect(() =>
+      new Function('window', 'document', 'sessionStorage', 'MutationObserver', script)(
+        window,
+        document,
+        sessionStorage,
+        FakeObserver,
+      ),
+    ).not.toThrow();
+    expect(window.__demo).toBeTruthy();
+    expect(observerCb).toBeTypeOf('function');
+    expect(observed).toEqual({ target: document, options: { childList: true } });
+    expect(tokens.has('demotale-cover')).toBe(false);
+
+    document.documentElement = html;
+    observerCb?.();
+    expect(tokens.has('demotale-cover')).toBe(true);
+    expect(created.some((el) => el.id === '__demo-cover-style')).toBe(true);
+  });
+
+  it('does not paint the cover after hideCard, even if <html> appears later', () => {
+    const tokens = new Set<string>();
+    const html = {
+      classList: {
+        add: (name: string) => {
+          tokens.add(name);
+        },
+        remove: (name: string) => {
+          tokens.delete(name);
+        },
+      },
+      appendChild: (node: unknown) => node,
+    };
+    let observerCb: (() => void) | undefined;
+    const document = {
+      documentElement: null as typeof html | null,
+      head: null,
+      body: null,
+      getElementById: () => null,
+      createElement: () => ({ id: '', textContent: '' }),
+      addEventListener: () => {},
+    };
+    class FakeObserver {
+      constructor(cb: () => void) {
+        observerCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+    const window: { __demo?: unknown } = {};
+    const sessionStorage = {
+      getItem: () => 'off',
+      setItem: () => {},
+      removeItem: () => {},
+    };
+
+    new Function('window', 'document', 'sessionStorage', 'MutationObserver', script)(
+      window,
+      document,
+      sessionStorage,
+      FakeObserver,
+    );
+    document.documentElement = html;
+    observerCb?.();
+    expect(tokens.has('demotale-cover')).toBe(false);
+  });
 });
 
 describe('pickCaptionEdge', () => {
@@ -125,5 +249,43 @@ describe('pickCaptionEdge', () => {
   it('treats a gap as overlap, so the subtitle does not graze the frame', () => {
     expect(boxesOverlap(captionTop, { x: 200, y: 130, width: 10, height: 10 }, 12)).toBe(true);
     expect(boxesOverlap(captionTop, { x: 200, y: 140, width: 10, height: 10 }, 12)).toBe(false);
+  });
+});
+
+describe('pickNoteCorner', () => {
+  const margin = 24;
+  const size = { width: 280, height: 36 };
+  const viewport = { width: 1440, height: 900 };
+
+  function box(corner: NoteCorner): OverlayBox {
+    const top = corner.startsWith('top');
+    const left = corner.endsWith('left');
+    return {
+      x: left ? margin : viewport.width - margin - size.width,
+      y: top ? margin : viewport.height - margin - size.height,
+      ...size,
+    };
+  }
+
+  const boxes: Record<NoteCorner, OverlayBox> = {
+    'top-left': box('top-left'),
+    'top-right': box('top-right'),
+    'bottom-left': box('bottom-left'),
+    'bottom-right': box('bottom-right'),
+  };
+
+  it('sits opposite a top caption, on the left', () => {
+    expect(preferredNoteCorner('top')).toBe('bottom-left');
+    expect(pickNoteCorner('bottom-left', boxes, [])).toBe('bottom-left');
+  });
+
+  it('moves along the same edge when a spotlight covers that corner', () => {
+    const spotlight = { x: 10, y: 820, width: 200, height: 70 };
+    expect(pickNoteCorner('bottom-left', boxes, [spotlight])).toBe('bottom-right');
+  });
+
+  it('stays put when every corner is taken', () => {
+    const huge = { x: 0, y: 0, width: 1440, height: 900 };
+    expect(pickNoteCorner('bottom-left', boxes, [huge])).toBe('bottom-left');
   });
 });
