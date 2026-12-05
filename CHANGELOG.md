@@ -5,6 +5,26 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-06
+
+`intro` defaults to true, so a recording opens on the slate instead of a half-loaded page. Set it
+to false and the video opens on the application. A `card()` the scenario calls still shows, which
+is how an ending title stays available.
+
+The renderer drops the first 0.64s only when a flat dark field keeps its brightness and shifts
+hue, which is what Playwright's VP8 realtime encode does to a title card. A light opening, or one
+whose brightness also moved, is left alone. Captions and duration shift by the same skip.
+
+`theme.cardText`, `theme.cardMuted` and `theme.cardAccent` recolor the title card without
+recoloring the rest of the overlay. Leave one out and it follows `text`, `muted` or `accent`. On
+the dark theme those defaults stay `#f8fafc`, `#94a3b8` and `#38bdf8`, the same values as
+`text`, `muted` and `accent`. Setting `cardAccent` does not recolor the cursor.
+
+The card sits left, with a short accent rule, and no longer fades out: the old 400ms fade left a
+grey veil on a gif. GIF encoding uses `paletteuse=dither=none`. The README picture is
+`docs/media/example.gif` in this repository. The README also carries an Apache-2.0 badge and a
+link to LICENSE.
+
 ## 0.3.2 — 2026-10-11
 
 `check` no longer treats `about:blank` under the opening title card as the wrong application. A run
