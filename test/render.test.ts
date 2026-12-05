@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { readingTimeMs, slugify } from '../src/demo.js';
-import { findRecordings, uniqueNames, type Recording } from '../src/render.js';
+import { encoderWarmupSeconds, findRecordings, uniqueNames, type Recording } from '../src/render.js';
 
 describe('slugify', () => {
   it('turns a test title into a file name', () => {
@@ -103,5 +103,20 @@ describe('findRecordings', () => {
   it('ignores a directory without a webm in it', () => {
     fs.mkdirSync(path.join(raw, 'empty'));
     expect(findRecordings(raw)).toEqual([]);
+  });
+});
+
+describe('encoderWarmupSeconds', () => {
+  it('drops the opening when a flat field keeps its brightness and loses its hue', () => {
+    // Measured: #0f172a is encoded as #19122d, then settles on #0f172b.
+    expect(encoderWarmupSeconds({ r: 25, g: 18, b: 45 }, { r: 15, g: 23, b: 43 })).toBe(0.64);
+  });
+
+  it('keeps an opening whose colour did not move', () => {
+    expect(encoderWarmupSeconds({ r: 248, g: 250, b: 252 }, { r: 250, g: 250, b: 250 })).toBe(0);
+  });
+
+  it('keeps an opening that actually changed picture, which also changes the brightness', () => {
+    expect(encoderWarmupSeconds({ r: 255, g: 255, b: 255 }, { r: 15, g: 23, b: 42 })).toBe(0);
   });
 });

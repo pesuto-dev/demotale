@@ -69,18 +69,39 @@ describe('overlayScript', () => {
     expect(redacted).toContain('.org-switcher,\\n    #account { visibility: hidden !important; }');
   });
 
+  it('sets the title card large and left, with an accent rule from the theme', () => {
+    expect(script).toContain('align-items: flex-start');
+    expect(script).toContain('.demo-card::before');
+    expect(script).toContain(`background: ${defaultTheme.accent}; margin: 0 0 28px`);
+    const light = overlayScript(lightTheme);
+    expect(light).toContain(`background: ${lightTheme.cardAccent}; margin: 0 0 28px`);
+    expect(light).not.toContain(`background: ${defaultTheme.accent}; margin: 0 0 28px`);
+    const own = overlayScript({ ...defaultTheme, cardAccent: '#ff00aa', accent: '#38bdf8' });
+    expect(own).toContain('background: #ff00aa; margin: 0 0 28px');
+    expect(own).toContain('background: #38bdf8;');
+  });
+
   it('covers the page from the first paint, so the video does not open on the application', () => {
     // Opacity 1 is the default; hideCard adds .hidden. The old fade-in from 0 is what filmed the
     // application for a beat before the title card.
     expect(script).toContain('.demo-card.hidden');
     expect(script).not.toContain('.demo-card.visible');
     expect(script).toContain('html.demotale-cover::before');
-    expect(script).toContain("sessionStorage.getItem(COVER_KEY) === 'off'");
+    expect(script).toContain("stored === 'off'");
+    expect(script).toContain('const INTRO = true');
     // addInitScript can run before <html> exists. Returning then would skip the cover until
     // DOMContentLoaded; a MutationObserver paints as soon as the element appears, before first paint.
     expect(script).toContain('new MutationObserver');
     expect(script).toContain('coverWaiter.observe(document, { childList: true })');
     expect(script).not.toContain('if (!document.documentElement) return;');
+  });
+
+  it('starts on the application when intro is off, and still shows a card the scenario asks for', () => {
+    const off = overlayScript(defaultTheme, [], false);
+    expect(off).toContain('const INTRO = false');
+    expect(off).toContain("sessionStorage.setItem(COVER_KEY, 'on')");
+    expect(off).not.toContain('const INTRO = true');
+    expect(() => new Function(off)).not.toThrow();
   });
 
   it('survives a theme value containing a quote instead of breaking the script', () => {

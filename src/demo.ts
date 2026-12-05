@@ -120,7 +120,7 @@ export class Demo {
    * The overlay covers the page from the first paint, so the video does not open on the application
    * loading. `card()` writes the title onto that cover; `hideCard()` (or the first action that needs
    * the page visible) takes it away. Both are remembered so a navigation can put the same picture
-   * back before the new document paints.
+   * back before the new document paints. `intro: false` starts with that cover already gone.
    */
   private cardTitle = '';
   private cardSubtitle = '';
@@ -132,7 +132,8 @@ export class Demo {
     private readonly config: ResolvedConfig,
     run: DemoRunOptions = {},
   ) {
-    this.script = overlayScript(config.theme, config.redact);
+    this.coverDismissed = !config.intro;
+    this.script = overlayScript(config.theme, config.redact, config.intro);
     this.mode = run.mode ?? 'record';
     this.frameDir = run.frameDir ?? '';
   }
@@ -492,9 +493,9 @@ export class Demo {
     this.cardUp = false;
     this.coverDismissed = true;
     await this.page.evaluate(() => (window as OverlayWindow).__demo?.hideCard()).catch(() => {});
-    // A settle, not a pause: the card is opaque and fades over 400ms, and a dry run that skipped
-    // this would take every later frame through a half-visible card.
-    await this.settle(500);
+    // A settle, not a pause: the card covers the page until this class lands. A fade used to
+    // blend the slate over the application, and in a gif that blend is a grey veil.
+    await this.settle(100);
   }
 
   /**
@@ -716,7 +717,7 @@ export const test = base.extend<DemotaleOptions & DemotaleFixtures>({
   // page.addInitScript in install() is too late: Playwright's video has already started.
   context: async ({ context, demotale }, use) => {
     const config = resolveConfig(demotale);
-    await context.addInitScript(overlayScript(config.theme, config.redact));
+    await context.addInitScript(overlayScript(config.theme, config.redact, config.intro));
     await use(context);
   },
 

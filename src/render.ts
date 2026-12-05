@@ -10,12 +10,13 @@
  * gets told what is missing and how to install it. Prefer system ffmpeg, then `ffmpeg-static` if
  * the project installed it.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { toTranscript, toVtt, type DemoMeta } from './captions.js';
 import type { ResolvedConfig, VideoFormat } from './config.js';
-import { hasFfmpeg, runFfmpeg } from './ffmpeg.js';
+import { hasFfmpeg, resolveFfmpeg, runFfmpeg } from './ffmpeg.js';
 
 export { ffmpegInstallHint, hasFfmpeg, resolveFfmpeg } from './ffmpeg.js';
 
@@ -77,10 +78,72 @@ export function findRecordings(rawDir: string): Recording[] {
   return found.sort((a, b) => b.modifiedAt - a.modifiedAt);
 }
 
-function toMp4(webm: string, target: string, config: ResolvedConfig): void {
+interface Rgb {
+  r: number;
+  g: number;
+  b: number;
+}
+
+/**
+ * Playwright encodes with VP8 in realtime mode. On a flat dark field the first part of a second
+ * is the right brightness and the wrong hue, and the next frames correct it. Measured: a page of
+ * `#0f172a` is purple until 0.60s and navy after. 0.64s is the first moment that stays corrected.
+ */
+export const ENCODER_WARMUP_SECONDS = 0.64;
+
+/** Drop the opening when it is that hue error. A real scene change also moves the brightness. */
+export function encoderWarmupSeconds(early: Rgb, settled: Rgb): number {
+  const luma = (color: Rgb): number => 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  const drift = Math.max(
+    Math.abs(early.r - settled.r),
+    Math.abs(early.g - settled.g),
+    Math.abs(early.b - settled.b),
+  );
+  const brightness = Math.abs(luma(early) - luma(settled));
+  if (brightness < 8 && drift >= 8) return ENCODER_WARMUP_SECONDS;
+  return 0;
+}
+
+/** Average of the top-left corner, which on a title card is the panel and not the title. */
+function cornerColor(webm: string, atSeconds: number): Rgb | undefined {
+  const ffmpeg = resolveFfmpeg();
+  if (ffmpeg === undefined) return undefined;
+  const result = spawnSync(
+    ffmpeg.command,
+    [
+      '-v', 'error',
+      '-i', webm,
+      '-ss', atSeconds.toFixed(2),
+      '-frames:v', '1',
+      '-vf', 'crop=8:8:0:0,scale=1:1:flags=area',
+      '-f', 'rawvideo',
+      '-pix_fmt', 'rgb24',
+      'pipe:1',
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  if (result.status !== 0 || result.stdout.length < 3) return undefined;
+  return { r: result.stdout[0] ?? 0, g: result.stdout[1] ?? 0, b: result.stdout[2] ?? 0 };
+}
+
+function openingSkip(webm: string): number {
+  // The first frame is only mildly off. The wrong hue sits on the frames just after it,
+  // so the sample is taken there and compared with the frame once the encoder has corrected.
+  const early = cornerColor(webm, 0.08);
+  const settled = cornerColor(webm, ENCODER_WARMUP_SECONDS);
+  if (early === undefined || settled === undefined) return 0;
+  return encoderWarmupSeconds(early, settled);
+}
+
+function seekArgs(skipSeconds: number): string[] {
+  return skipSeconds > 0 ? ['-ss', skipSeconds.toFixed(2)] : [];
+}
+
+function toMp4(webm: string, target: string, config: ResolvedConfig, skipSeconds: number): void {
   runFfmpeg([
     '-y',
     '-i', webm,
+    ...seekArgs(skipSeconds),
     '-vf', `fps=${config.video.fps},format=yuv420p`,
     '-c:v', 'libx264',
     '-crf', String(config.video.crf),
@@ -94,18 +157,22 @@ function toMp4(webm: string, target: string, config: ResolvedConfig): void {
  * A gif for a README.
  *
  * Lower frame rate, capped width, and a palette generated from the recording itself: a 256-colour gif
- * made with the default palette bands badly on the flat colours a user interface is full of. A
- * full-width gif of a 1440-pixel viewport comes out around ten megabytes, which is not a thing to put
- * at the top of a page.
+ * made with the default palette bands badly on the flat colours a user interface is full of. The
+ * default dither then paints a second colour across a field that was one, which is how a title card
+ * grew a stripe. Dither stays off. A full-width gif of a 1440-pixel viewport comes out around ten
+ * megabytes, which is not a thing to put at the top of a page.
  */
-function toGif(webm: string, target: string, config: ResolvedConfig): void {
+function toGif(webm: string, target: string, config: ResolvedConfig, skipSeconds: number): void {
   const { gifFps, gifWidth } = config.video;
   const scale = `scale='min(${String(gifWidth)},iw)':-2:flags=lanczos`;
-  const filters = `fps=${String(gifFps)},${scale},split[a][b];[a]palettegen[p];[b][p]paletteuse`;
-  runFfmpeg(['-y', '-i', webm, '-filter_complex', filters, '-loop', '0', target]);
+  const filters = `fps=${String(gifFps)},${scale},split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none`;
+  runFfmpeg(['-y', '-i', webm, ...seekArgs(skipSeconds), '-filter_complex', filters, '-loop', '0', target]);
 }
 
-const RENDERERS: Record<VideoFormat, (webm: string, target: string, c: ResolvedConfig) => void> = {
+const RENDERERS: Record<
+  VideoFormat,
+  (webm: string, target: string, config: ResolvedConfig, skipSeconds: number) => void
+> = {
   mp4: toMp4,
   gif: toGif,
 };
@@ -116,12 +183,23 @@ const RENDERERS: Record<VideoFormat, (webm: string, target: string, c: ResolvedC
  * A recording made before this existed has no sidecar, and gets no captions rather than an empty
  * file claiming the demo said nothing.
  */
+function withoutWarmup(meta: DemoMeta, skipSeconds: number): DemoMeta {
+  if (skipSeconds <= 0) return meta;
+  const skipMs = Math.round(skipSeconds * 1_000);
+  return {
+    ...meta,
+    durationMs: Math.max(0, meta.durationMs - skipMs),
+    entries: meta.entries.map((entry) => ({ ...entry, at: Math.max(0, entry.at - skipMs) })),
+  };
+}
+
 function writeCaptions(
   recording: Recording,
   base: string,
   config: ResolvedConfig,
+  skipSeconds: number,
 ): RenderedFile[] {
-  const { meta } = recording;
+  const meta = recording.meta === undefined ? undefined : withoutWarmup(recording.meta, skipSeconds);
   if (meta?.entries === undefined || meta.entries.length === 0) return [];
 
   const written: RenderedFile[] = [];
@@ -175,14 +253,15 @@ export function render(
 
   for (const [index, recording] of recordings.entries()) {
     const base = names[index] ?? recording.name;
+    const skip = openingSkip(recording.webm);
 
     for (const format of formats) {
       const target = path.join(outputDir, `${base}.${format}`);
-      RENDERERS[format](recording.webm, target, config);
+      RENDERERS[format](recording.webm, target, config, skip);
       files.push({ file: target, bytes: fs.statSync(target).size });
     }
 
-    if (captions) files.push(...writeCaptions(recording, path.join(outputDir, base), config));
+    if (captions) files.push(...writeCaptions(recording, path.join(outputDir, base), config, skip));
   }
 
   return { recordings, files, missingFfmpeg: false };
