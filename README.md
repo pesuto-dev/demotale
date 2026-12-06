@@ -179,7 +179,9 @@ the ring clears.
 
 `video.gifWidth` and `video.gifFps` default to 960 and 15. A long recording at those defaults is a
 large gif; `gifWidth: 800` and `gifFps: 8` roughly halves it. A gif of 8 MB or more says so when it
-is written.
+is written. The palette is applied with dither off, so a flat title card stays one colour. A flat
+dark opening that kept its brightness and only shifted hue is left out, which takes the purple haze
+off the first frames of the gif.
 
 `webServer: false` means the scenario starts and stops the application itself. Doctor then warns if
 the address is down, and a recording will not start a server for you.
