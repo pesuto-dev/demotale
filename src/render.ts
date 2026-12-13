@@ -88,19 +88,64 @@ interface Rgb {
  * Playwright encodes with VP8 in realtime mode. On a flat dark field the first part of a second
  * is the right brightness and the wrong hue, and the next frames correct it. Measured: a page of
  * `#0f172a` is purple until 0.60s and navy after. 0.64s is the first moment that stays corrected.
+ *
+ * A light opening can move its tint by just as much. That is the picture, and it stays.
  */
 export const ENCODER_WARMUP_SECONDS = 0.64;
 
-/** Drop the opening when it is that hue error. A real scene change also moves the brightness. */
+/** Rec. 709 luminance on 0–255 channels. The measured warmup sits near 21; a light card is past 200. */
+function luminance(color: Rgb): number {
+  return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+}
+
+/**
+ * Still a dark panel. 80 covers the flat fields the encoder paints wrong, and stops well short of
+ * a light opening.
+ */
+const DARK_FIELD_LUMINANCE = 80;
+
+/** Measured opening sample of `#0f172a`: purple `#19122d`. */
+const WARMUP_PURPLE: Rgb = { r: 25, g: 18, b: 45 };
+
+/** The same field once the hue has settled: navy `#0f172b`. */
+const WARMUP_NAVY: Rgb = { r: 15, g: 23, b: 43 };
+
+/** Encode wobble around those two measured colours, in channel levels. */
+const WARMUP_SIGNATURE_TOLERANCE = 12;
+
+function channelGap(left: Rgb, right: Rgb): number {
+  return Math.max(
+    Math.abs(left.r - right.r),
+    Math.abs(left.g - right.g),
+    Math.abs(left.b - right.b),
+  );
+}
+
+/** The known purple or navy frame from that warmup, rather than any tint shift. */
+function isPurpleOrNavyWarmup(color: Rgb): boolean {
+  return (
+    channelGap(color, WARMUP_PURPLE) <= WARMUP_SIGNATURE_TOLERANCE ||
+    channelGap(color, WARMUP_NAVY) <= WARMUP_SIGNATURE_TOLERANCE
+  );
+}
+
+/** A dark first frame, or the purple/navy signature itself. A light opening is neither. */
+function isEncoderWarmupFrame(color: Rgb): boolean {
+  return luminance(color) < DARK_FIELD_LUMINANCE || isPurpleOrNavyWarmup(color);
+}
+
+/**
+ * Drop the opening when the hue error sits on a dark warmup frame.
+ * A real scene change also moves the brightness. A light opening stays, tint shift or not.
+ */
 export function encoderWarmupSeconds(early: Rgb, settled: Rgb): number {
-  const luma = (color: Rgb): number => 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
   const drift = Math.max(
     Math.abs(early.r - settled.r),
     Math.abs(early.g - settled.g),
     Math.abs(early.b - settled.b),
   );
-  const brightness = Math.abs(luma(early) - luma(settled));
-  if (brightness < 8 && drift >= 8) return ENCODER_WARMUP_SECONDS;
+  const brightness = Math.abs(luminance(early) - luminance(settled));
+  if (brightness < 8 && drift >= 8 && isEncoderWarmupFrame(early)) return ENCODER_WARMUP_SECONDS;
   return 0;
 }
 
@@ -177,13 +222,8 @@ const RENDERERS: Record<
   gif: toGif,
 };
 
-/**
- * The text that came out of the scenario, written beside the video.
- *
- * A recording made before this existed has no sidecar, and gets no captions rather than an empty
- * file claiming the demo said nothing.
- */
-function withoutWarmup(meta: DemoMeta, skipSeconds: number): DemoMeta {
+/** Captions and duration, moved forward by the same opening the video loses. */
+export function withoutWarmup(meta: DemoMeta, skipSeconds: number): DemoMeta {
   if (skipSeconds <= 0) return meta;
   const skipMs = Math.round(skipSeconds * 1_000);
   return {
@@ -193,6 +233,12 @@ function withoutWarmup(meta: DemoMeta, skipSeconds: number): DemoMeta {
   };
 }
 
+/**
+ * The text that came out of the scenario, written beside the video.
+ *
+ * A recording made before this existed has no sidecar, and gets no captions rather than an empty
+ * file claiming the demo said nothing.
+ */
 function writeCaptions(
   recording: Recording,
   base: string,

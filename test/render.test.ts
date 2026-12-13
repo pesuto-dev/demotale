@@ -4,8 +4,15 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { DemoMeta } from '../src/captions.js';
 import { readingTimeMs, slugify } from '../src/demo.js';
-import { encoderWarmupSeconds, findRecordings, uniqueNames, type Recording } from '../src/render.js';
+import {
+  encoderWarmupSeconds,
+  findRecordings,
+  uniqueNames,
+  withoutWarmup,
+  type Recording,
+} from '../src/render.js';
 
 describe('slugify', () => {
   it('turns a test title into a file name', () => {
@@ -113,10 +120,43 @@ describe('encoderWarmupSeconds', () => {
   });
 
   it('keeps an opening whose colour did not move', () => {
+    // Drift is 2, under the hue gate, so this opening was already kept.
     expect(encoderWarmupSeconds({ r: 248, g: 250, b: 252 }, { r: 250, g: 250, b: 250 })).toBe(0);
+  });
+
+  it('keeps a light opening whose tint shifts while the brightness barely moves', () => {
+    // (255,245,245) -> (245,245,255): drift 10, brightness about 1.40.
+    expect(encoderWarmupSeconds({ r: 255, g: 245, b: 245 }, { r: 245, g: 245, b: 255 })).toBe(0);
+  });
+
+  it('keeps a light opening with a larger tint shift inside the brightness gate', () => {
+    // (255,200,200) -> (200,200,255): drift 55, brightness about 7.72.
+    expect(encoderWarmupSeconds({ r: 255, g: 200, b: 200 }, { r: 200, g: 200, b: 255 })).toBe(0);
   });
 
   it('keeps an opening that actually changed picture, which also changes the brightness', () => {
     expect(encoderWarmupSeconds({ r: 255, g: 255, b: 255 }, { r: 15, g: 23, b: 42 })).toBe(0);
+  });
+});
+
+describe('withoutWarmup', () => {
+  const meta: DemoMeta = {
+    name: 'a-tour',
+    title: 'A tour',
+    recordedAt: '2026-12-13T00:00:00.000Z',
+    durationMs: 5_000,
+    entries: [
+      { at: 800, kind: 'say', text: 'Hello' },
+      { at: 2_000, kind: 'step', text: 'Next', badge: '1' },
+    ],
+  };
+
+  it('shifts duration and each caption by the skipped opening', () => {
+    const skipSeconds = 0.64;
+    const skipMs = 640;
+    const shifted = withoutWarmup(meta, skipSeconds);
+
+    expect(shifted.durationMs).toBe(meta.durationMs - skipMs);
+    expect(shifted.entries.map((entry) => entry.at)).toEqual([800 - skipMs, 2_000 - skipMs]);
   });
 });
