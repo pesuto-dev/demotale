@@ -5,6 +5,13 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-13
+
+The intro skip leaves a light opening in the video. A tint shift whose brightness stayed within 8
+used to drop the first 0.64s, and the captions moved with it. The cut now requires a dark first
+frame, or the purple/navy signature of the VP8 realtime warmup on a flat dark field. When that
+warmup is cut, captions and duration still shift by the same skip.
+
 ## 0.4.0 — 2026-12-06
 
 `intro` defaults to true, so a recording opens on the slate instead of a half-loaded page. Set it
